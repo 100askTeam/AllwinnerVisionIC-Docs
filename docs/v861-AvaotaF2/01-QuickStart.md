@@ -151,3 +151,74 @@ PhonenixSutit工具图示
 ![image-20260618180139780](images/image-20260618180139780.png)
 
 等待硬件进入烧录模式后，电脑工具界面出现烧录进度条，等待进度条结束即可烧写成功，烧写过程中可接着串口查看烧写过程打印。
+
+## 摄像头和TF卡WiFi连接 {#camera-tf-wifi}
+
+:::info[视频演示所需固件]
+
+请先烧录已集成 **OV13850 摄像头和 RTL8189FS TF 卡 Wi-Fi 补丁**的固件，再按视频连接设备。如需自行编译，请查看<a href="#camera-wifi-patch" onClick={() => document.querySelector('#camera-wifi-patch:not([open]) > summary')?.click()}>补丁使用教程</a>。
+
+:::
+
+:::warning[插拔前请先断电]
+
+先关闭开发板，拔掉 USB 线并断开其他供电，再插拔摄像头排线或 TF 卡 WiFi 模块。安装后，确认排线锁扣已扣好、WiFi 模块已插到位，再重新上电。
+
+:::
+
+烧录完成后，可以跟随视频在 Avaota F2 上连接 OV13850 摄像头和 TF 卡 WiFi 模块，通过无线网络观看摄像头的 RTSP 视频流。
+
+<iframe
+  title="Avaota F2 摄像头和 TF 卡 WiFi 连接演示"
+  src="https://player.bilibili.com/player.html?bvid=BV1ZxWR6jET1&page=1&autoplay=0"
+  loading="lazy"
+  allowFullScreen
+  style={{display: 'block', width: '100%', aspectRatio: '16 / 9', border: 0}}
+/>
+
+[在哔哩哔哩观看原视频](https://www.bilibili.com/video/BV1ZxWR6jET1)
+
+## 如何编译系统固件 {#build-sdk-firmware}
+
+1. **准备源码。** 购买 Avaota F2 配套 SDK 后，从**群文件**下载源码包，在 Ubuntu 中解压。首次编译请先完成[编译环境配置](./software/tina-linux-build-env.md)。
+2. **编译固件。** 按[《SDK 固件编译》](./software/tina-linux-build.md#sdk-整体编译)选择 `v861-avaota_f2-tina`，执行 `m` 编译，再执行 `pack` 打包。
+3. **烧录镜像。** 按[烧录步骤](#烧录)写入 `out/v861_linux_avaota_f2_uart0_nor.img`，通过[串口](#串口调试)查看启动日志。
+
+如需添加 OV13850 摄像头和 RTL8189FS TF 卡 Wi-Fi 支持，可使用 [Avaota F2 适配补丁](https://github.com/dshanpi/avaota-f2-patches)。
+
+<details id="camera-wifi-patch" style={{scrollMarginTop: 'calc(var(--ifm-navbar-height) + 1rem)'}}>
+<summary>摄像头和 TF 卡 Wi-Fi 补丁使用教程</summary>
+
+:::tip[在 Ubuntu 主机的 SDK 根目录执行]
+
+打开 Ubuntu 终端，进入解压后的 Tina V861 v1.1 SDK 根目录。执行 `ls build.sh build/envsetup.sh`，确认两个文件都存在。下方应用补丁和编译固件的命令都在此目录执行。
+
+:::
+
+**1. 编译原始固件，再应用补丁**
+
+建议先按[《SDK 固件编译》](./software/tina-linux-build.md#sdk-整体编译)完成一次原始固件编译和打包，确认成功后，再对这份 SDK 应用补丁。以下命令适用于 Avaota F2 NOR 方案和 Linux 6.6 Xuantie 内核。
+
+```bash
+git clone --depth 1 --branch v0.3.0 https://github.com/dshanpi/avaota-f2-patches.git ../avaota-f2-patches
+patch_file=../avaota-f2-patches/patches/avaota-f2-ov13850-sd-wifi.patch
+git apply --check "$patch_file" && git apply "$patch_file"
+```
+
+**2. 重新编译并打包**
+
+补丁应用成功后，在同一目录加载 Avaota F2 NOR 配置，并将补丁中的 Wi-Fi 配置同步到 OpenWrt。
+
+```bash
+./build.sh autoconfig -i v861 -o openwrt -b avaota_f2 -n nor -k linux-6.6-xuantie -a riscv32
+./build.sh loadconfig
+cp openwrt/target/v861/v861-avaota_f2/defconfig openwrt/openwrt/.config
+./build.sh openwrt_rootfs defconfig
+./build.sh && ./build.sh pack
+```
+
+**3. 上板验证**
+
+按上方步骤烧录新镜像。**断电后**接好摄像头、插入 Wi-Fi 模块，再上电。在开发板串口执行 `ifconfig -a`，确认出现 `wlan0`。随后按[Wi-Fi 联网说明](https://github.com/dshanpi/avaota-f2-patches/blob/v0.3.0/docs/wifi-connect-v0.2.0.md)连接路由器，再按[RTSP 测试说明](https://github.com/dshanpi/avaota-f2-patches/releases/tag/v0.3.0)运行测试程序并查看摄像头画面。
+
+</details>

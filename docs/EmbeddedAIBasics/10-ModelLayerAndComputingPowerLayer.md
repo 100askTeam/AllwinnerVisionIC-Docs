@@ -1,13 +1,13 @@
 ---
 sidebar_position: 10
 ---
-# 10.模型层和算力层
+# 10. 模型编译与板端推理
 
-### 2.1 模型推理框架-nnaces
+本章以嘉楠 K510 的 nncase 和 KPU 为例，解释模型从计算图变成板端可执行文件的过程。使用全志 V853 的读者可以直接查看[模型转换工具安装](../V853/part3/03-4_ModelConversionToolInstallationGuide.md)和[YOLOv5 板端部署](../V853/part6/06-1_Yolov5ModelDeployment.md)，对照 Acuity 输出的 `.nb` 文件与 VIPLite 运行时。
 
-​	嘉楠K510芯片中内置有神经网络加速器KPU，其使用的推理框架为nncase。本章节主要介绍nncase是什么？nncase神经网络编译器的功能有哪些？该如何使用nncase神经网络加速器的功能？
+## 10.1 K510 的 nncase 编译器 {#21-模型推理框架-nnaces}
 
-​	下面我们先介绍nncase神经网络编译器的基础概念，nncase是一个为 AI 加速器设计的神经网络编译器, 目前支持的 target有cpu/K210/K510/k230等。nncase提供的功能:
+主机上的 nncase 编译器读取模型、变换计算图并生成适用于目标芯片的 kmodel。板端应用通过对应版本的运行时加载它，绑定输入输出缓冲区并执行推理。本节以课程使用的 K510 工具链为准，具体可导入的模型与可用算子取决于编译器版本。
 
 - 支持多输入多输出网络，支持多分支结构
 - 静态内存分配，不需要堆内存
@@ -16,19 +16,19 @@ sidebar_position: 10
 - 支持训练后量化，使用浮点模型和量化校准集
 - 平坦模型，支持零拷贝加载
 
-#### 2.1.1 nncase功能详细介绍
+### 10.1.1 nncase功能详细介绍 {#211-nncase功能详细介绍}
 
-​	单输入单输出的网络可如下所示：
+单输入单输出的网络可如下所示：
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216145131029.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216145131029.png)
 
-​	多输入单输出的网络课如下所示：
+多输入单输出的网络课如下所示：
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216145516869.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216145516869.png)
 
-​	多输入多输出的网络如下所示：
+多输入多输出的网络如下所示：
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216145009061.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216145009061.png)
 
 **多输入多输出的网络**它具有多个输入和多个输出。这种网络结构可以处理具有复杂关系的问题，并且能够从多个不同的数据源中学习并提取有用的特征。
 
@@ -42,7 +42,7 @@ sidebar_position: 10
 
 在图像分类任务中，多分支神经网络可以通过对图像的不同特征进行提取和处理，从而得到更丰富的特征表示。这种网络结构可以学习从输入到输出的映射，从而实现对图像的分类和识别。如下图[Fast-SCNN](https://arxiv.org/pdf/1902.04502.pdf)所示：
 
-![image-20231216152032938](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216152032938.png)
+![image-20231216152032938](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216152032938.png)
 
 
 
@@ -76,7 +76,7 @@ sidebar_position: 10
 
 
 
-#### 2.1.2 支持的神经网络框架
+### 10.1.2 支持的神经网络框架 {#212-支持的神经网络框架}
 
 nncase支持的神经网络框架包括TensorFlow Lite（tflite）、ONNX和Caffe。
 
@@ -86,19 +86,19 @@ nncase支持的神经网络框架包括TensorFlow Lite（tflite）、ONNX和Caff
 
 3. Caffe：Caffe是一种深度学习框架，由Berkeley Vision and Learning Center开发。nncase也支持加载和运行Caffe模型。通过使用Caffe模型转换为kmodel，nncase可以在嵌入式设备上进行图像分类、目标检测等计算机视觉任务。
 
-![image-20231216155020588](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216155020588.png)
+![image-20231216155020588](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231216155020588.png)
 
-### 2.2 nncase模块-编译模型
+## 10.2 主机端：编译模型 {#22-nncase模块-编译模型}
 
 **Compiler:** 用于在PC上编译神经网络模型，最终生成kmodel文件。主要包括importer, IR, Evaluator, Quantize, Transform优化, Tiling, Partition, Schedule, Codegen等模块。
 
-#### 2.2.1 importer模块
+### 10.2.1 importer模块 {#221-importer模块}
 
 Importer是一个用于加载和转换模型的工具。它可以从各种不同的格式中导入模型，并将其转换为nncase可以使用的格式。具体来说，nncase的Importer可以从TensorFlow Lite、ONNX和Caffe等格式中导入模型。导入后，模型会被转换为nncase可以使用的内部格式，以便在嵌入式设备上进行推理。使用nncase的Importer，可以方便地将训练好的模型转换为nncase可以使用的格式，从而在嵌入式设备上部署和运行模型。同时，Importer还支持对模型进行优化和压缩，以减少模型的大小和推理时间，提高模型的性能和效率。
 
 
 
-#### 2.2.2 IR模块
+### 10.2.2 IR模块 {#222-ir模块}
 
 nncase的IR（中间表示）确实分为两个部分：Importer导入的Neutral IR（设备无关）和Neutral IR经lowering转换生成的Target IR（设备相关）。
 
@@ -116,7 +116,7 @@ nncase的IR通过Importer导入的Neutral IR和经lowering转换生成的Target 
 
 
 
-#### 2.2.3 Evaluator模块
+### 10.2.3 Evaluator模块 {#223-evaluator模块}
 
 nncase的Evaluator模块提供了IR的解释执行能力。Evaluator模块可以加载和执行nncase的IR，对模型进行评估和推断。
 
@@ -128,7 +128,7 @@ nncase的Evaluator模块提供了IR的解释执行能力。Evaluator模块可以
 
 
 
-#### 2.2.4 Transform模块
+### 10.2.4 Transform模块 {#224-transform模块}
 
 nncase的Transform模块用于IR转换和图的遍历优化等操作。
 
@@ -142,7 +142,7 @@ nncase的Transform模块用于IR转换和图的遍历优化等操作，可以帮
 
 
 
-#### 2.2.5 Quantize模块
+### 10.2.5 Quantize模块 {#225-quantize模块}
 
 nncase的Quantize模块用于训练后量化，对要量化的tensor加入量化标记，并根据输入的校正集调用Evaluator进行解释执行，收集tensor的数据范围，插入量化/反量化结点，最后优化消除不必要的量化/反量化结点等。
 
@@ -156,7 +156,7 @@ nncase的Quantize模块用于训练后量化，对要量化的tensor加入量化
 
 
 
-#### 2.2.6 Tiling模块
+### 10.2.6 Tiling模块 {#226-tiling模块}
 
 nncase的Tiling模块用于将大块计算进行拆分，以适应NPU较低的存储器容量。
 
@@ -170,7 +170,7 @@ nncase的Tiling模块用于将大块计算进行拆分，以适应NPU较低的�
 
 
 
-#### 2.2.7 Partition模块
+### 10.2.7 Partition模块 {#227-partition模块}
 
 nncase的Partition模块用于将模型图按照ModuleType进行切分，将切分后的每个子图映射到对应的RuntimeModule。不同类型的RuntimeModule可以对应不同的设备（如CPU、K510等）。
 
@@ -184,7 +184,7 @@ nncase的Partition模块用于将模型图按照ModuleType进行切分，将切�
 
 
 
-#### 2.2.8 Schedule模块
+### 10.2.8 Schedule模块 {#228-schedule模块}
 
 nncase的Schedule模块根据优化后图中的数据依赖关系生成计算顺序并分配Buffer。
 
@@ -200,7 +200,7 @@ nncase的Schedule模块根据优化后图中的数据依赖关系生成计算顺
 
 
 
-#### 2.2.9 Codegen模块
+### 10.2.9 Codegen模块 {#229-codegen模块}
 
 nncase的Codegen模块会对每个子图分别调用ModuleType对应的codegen方法，生成对应的RuntimeModule。
 
@@ -216,7 +216,7 @@ Codegen模块会根据每个子图的ModuleType调用相应的codegen方法，�
 
 
 
-### 2.3 nncase模块-推理模型
+## 10.3 板端：运行模型 {#23-nncase模块-推理模型}
 
 nncase的神经网络编译器Runtime模块是集成于用户的应用程序中，提供了加载kmodel、设置输入数据、KPU执行和获取输出数据等功能。
 
@@ -234,3 +234,5 @@ nncase的神经网络编译器Runtime模块是集成于用户的应用程序中�
 
 nncase的神经网络编译器Runtime模块为应用程序提供了加载kmodel、设置输入数据、KPU执行和获取输出数据等功能，使得用户可以在自己的应用程序中轻松地集成和运行神经网络模型。这些功能使得nncase成为一种高效、灵活的神经网络编译器，适用于各种应用场景。
 
+
+**上板后怎样核对。** 用一张固定的图片记录主机端输入张量的形状、通道顺序与数据范围；在开发板上复用相同输入。若板端输出类型为量化整数，按模型给出的缩放因子与零点还原数值后，再与主机结果比较。

@@ -1,9 +1,7 @@
 ---
 sidebar_position: 1
 ---
-# 问题1
-
-## pack时报错提示ERROR: update_mbr failed
+# pack 打包时报错 ERROR: update_mbr failed
 
 **原因**：在文件系统中增加了一些包，导致文件系统变大，原本设置的文件系统大小太小
 

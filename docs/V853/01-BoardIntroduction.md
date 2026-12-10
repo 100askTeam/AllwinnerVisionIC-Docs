@@ -14,7 +14,9 @@ DshanPI-AICT开发板是一款高性能嵌入式计算平台，搭载 全志 V85
 
 DshanPI-AICT开发板适用于 嵌入式视觉、AI 计算、智能监控、边缘计算等场景，提供高集成度和强大的视频处理能力，助力高效开发。
 
-![image-20250210103744732](images/image-20250210103744732.png)
+[![DshanPI-AICT V1.2 正面接口与板载器件标注图](/img/v853/dshanpi-aict-v1-2.svg)](/img/v853/dshanpi-aict-v1-2.svg)
+
+图中为 V1.2 开发板。底边从左到右依次是 30 针扩展排针、RJ45 网口、RESET 复位键和 PWR-ON 启动键。点击图片可查看大图。
 
 ## V853芯片介绍
 

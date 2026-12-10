@@ -8,6 +8,8 @@ sidebar_position: 7
 
 ## SDK 整体编译
 
+下文的编译截图已按 Avaota F2 的板名和路径调整，实际日志和文件大小以本次编译输出为准。
+
 Loading asciinema cast...
 
 ### 检查SDK文件
@@ -47,23 +49,17 @@ Loading asciinema cast...
 
 ### 选择开发的板级方案
 
-使用命令 `lunch` 选择编译的方案，这里以选择 `v861-bga_perf1-tina` 为例，选择 3
+在 SDK 根目录运行 `lunch`。在板级方案菜单中找到 `v861-avaota_f2-tina`，输入 `4` 并按回车。
 
-![image-20260122093919698](images/image-20260122093919698-684604f7ae2c9cd3eb4262f29bb16c62.png)
+![lunch 菜单中第 4 项为 v861-avaota_f2-tina](images/lunch-v861-avaota-f2.png)
 
 ### 选择芯片主型号
 
-之后需要选择开发的芯片主型号，请确认需要开发的板子上的芯片型号，选择芯片主型号
-
-![image-20260122094328187](images/image-20260122094328187-11bbbe4f55299efca836fec15da37d70.png)
-
-这里作为示例的开发的芯片型号是 `V881MX-XXX` 所以主型号是 `V881`，选择 `3`
+本例使用 Avaota F2 的 `V861M3-XXX` 芯片。主型号为 `V861`，在主型号菜单中输入 `2` 并按回车。
 
 ### 选择芯片子型号
 
-然后需要选择芯片的子型号，这里是 `MX-XXX`，选择 `1`
-
-![image-20260122094447796](images/image-20260122094447796-fc094992c79f406386c06ff18182e57f.png)
+在 `V861` 的子型号菜单中找到 `M3-XXX`，输入 `3` 并按回车。
 
 ### 选择配置电压
 
@@ -86,13 +82,13 @@ Loading asciinema cast...
 
 ![image-20260122095653241](images/image-20260122095653241-032379b8b8cba88fa8f01ea6773ef2f6.png)
 
-这里作为演示，选择 `0.92v` 电压，输入 `1`
+下图以 `V881MX-XXX` 的电压菜单为例，选项 `1` 为 `0.92V`。为 `V861M3-XXX` 配置电压时，请按实际硬件和当前菜单选择。
 
 ![image-20260122095747276](images/image-20260122095747276-c4325a4fa3733b9eb2080f2f482b2ea6.png)
 
 然后就会跳转到环境配置，此时如果是第一次使用 SDK，需要确认免责声明，若确认输入 Y 即可
 
-![image-20260122095830064](images/image-20260122095830064-a91c725d31e14fa4cb63e5f09317a20a.png)
+![为 avaota_f2 初始化 SDK 编译配置](images/image-20260122095830064-a91c725d31e14fa4cb63e5f09317a20a.png)
 
 之后 SDK 便会解压工具链，初始化编译文件，展开代码，准备开发环境。等待其完成即可。
 
@@ -100,27 +96,27 @@ Loading asciinema cast...
 
 使用命令 `m` 或 `make` 完整编译 SDK，也可以使用快捷命令 `mp` 执行编译和打包的动作。可以使用 `m -jN` 参数N为并行编译进程数量，依赖编译服务器CPU核心数，如 4 核PC，可 `m -j4`
 
-![image-20260122101516908](images/image-20260122101516908-4582382ef593f7dd1f813df0b85f4db4.png)
+![完整编译日志中的板名和输出目录](images/image-20260122101516908-4582382ef593f7dd1f813df0b85f4db4.png)
 
 ### 打包固件
 
 SDK 编译完成，需要使用 `pack` 命令打包固件，会在 `out` 目录下输出固件
 
-![image-20260122110442397](images/image-20260122110442397-a8d19e8720ae4cc7889cf80811000df6.png)
+![打包日志中的固件名称和输出路径](images/image-20260122110442397-a8d19e8720ae4cc7889cf80811000df6.png)
 
 ## 编译固件路径
 
 ### 镜像固件
 
-可以在 `out` 目录找到编译打包的固件
+本例的固件镜像位于 `out/v861_linux_avaota_f2_uart0_nor.img`。
 
-![image-20260122110521984](images/image-20260122110521984-16217cc1d35a28f8d6d5cd3baa5a11e9.png)
+![out 目录中的 Avaota F2 固件镜像](images/image-20260122110521984-16217cc1d35a28f8d6d5cd3baa5a11e9.png)
 
 ### 烧录器固件
 
-如果是 SPI NOR 方案，可以在 `out/v861/bga_perf1/pack_out` 下找到板级对应的烧录器固件 `full_img.fex`，这个固件可以用编程器直接烧录进 SPI NOR，然后贴板运行。
+如果是 SPI NOR 方案，可以在 `out/v861/avaota_f2/pack_out` 下找到板级对应的烧录器固件 `full_img.fex`，这个固件可以用编程器直接烧录进 SPI NOR，然后贴板运行。
 
-![image-20260122110609264](images/image-20260122110609264-7046d41736d00e6800a830437ef967ff.png)
+![avaota_f2 的 pack_out 目录中的 full_img.fex](images/image-20260122110609264-7046d41736d00e6800a830437ef967ff.png)
 
 ## SDK 组件单独编译
 
@@ -145,19 +141,19 @@ SDK 编译完成，需要使用 `pack` 命令打包固件，会在 `out` 目录�
 mkernel
 ```
 
-![image-20260122111152657](images/image-20260122111152657-58deffdc38653978f1d31b1a0e619337.png)
+![内核编译日志中的板级设备树路径](images/image-20260122111152657-58deffdc38653978f1d31b1a0e619337.png)
 
 ### 编译 RTOS
 
-RTOS 可以使用 `mrtos` 编译，编译完成后使用 `pack` 打包，编译后的 RTOS 固件会自动拷贝到 `device` 目录下对应板级配置中。例如这里使用的 `v881-bga_perf1` 板，会拷贝到 `device/config/chips/v861/configs/bga_perf1/bin/amp_rv0.bin`
+RTOS 可以使用 `mrtos` 编译，编译完成后使用 `pack` 打包，编译后的 RTOS 固件会自动拷贝到 `device` 目录下对应板级配置中。例如这里使用的 `v861-avaota_f2` 板，会拷贝到 `device/config/chips/v861/configs/avaota_f2/bin/amp_rv0.bin`
 
-![image-20260122111221029](images/image-20260122111221029-0add40ca8203dfe21a63c0eeedeaa0de.png)
+![RTOS 编译日志中的固件输出和拷贝路径](images/image-20260122111221029-0add40ca8203dfe21a63c0eeedeaa0de.png)
 
 ### 清理 RTOS 编译
 
 可以使用 `mrtos clean` 命令清除上一次的 RTOS 编译产物。
 
-![image-20260122111407563](images/image-20260122111407563-b06552067375e6c081e95cac5b38c001.png)
+![清理 RTOS 时显示的板级工程名](images/image-20260122111407563-b06552067375e6c081e95cac5b38c001.png)
 
 ### 编译休眠唤醒固件
 
@@ -167,19 +163,19 @@ RTOS 可以使用 `mrtos` 编译，编译完成后使用 `pack` 打包，编译�
 
 ### 编译 U-Boot 与 U-Boot 设备树
 
-U-Boot 可以使用`muboot`目录编译，编译前会自动执行 `clean` 清除之前的编译产物。编译完成后使用 `pack` 打包，输出的 U-Boot 文件会自动拷贝到 `device` 目录下对应板级配置中。例如这里使用的 `v861-bga_perf1` 板，会拷贝到 `device/config/chips/v861/configs/bga_perf1/bin`
+U-Boot 可以使用`muboot`目录编译，编译前会自动执行 `clean` 清除之前的编译产物。编译完成后使用 `pack` 打包，输出的 U-Boot 文件会自动拷贝到 `device` 目录下对应板级配置中。例如这里使用的 `v861-avaota_f2` 板，会拷贝到 `device/config/chips/v861/configs/avaota_f2/bin`
 
 ```
 muboot
 ```
 
-![image-20260122111803123](images/image-20260122111803123-b0f5e0aa5ab743f3d2dd3447efa6ad79.png)
+![U-Boot 编译产物的拷贝路径](images/image-20260122111803123-b0f5e0aa5ab743f3d2dd3447efa6ad79.png)
 
 ### 编译 SPL
 
-SPL 可以用 `mboot0` 来编译，编译前会自动执行 `clean` 清除之前的编译产物。编译完成后使用 `pack` 打包，输出的 boot0 文件会自动拷贝到 `device` 目录下对应板级配置中。例如这里使用的 `v861-bga_perf1` 板，会拷贝到 `device/config/chips/v861/configs/bga_perf1/bin`
+SPL 可以用 `mboot0` 来编译，编译前会自动执行 `clean` 清除之前的编译产物。编译完成后使用 `pack` 打包，输出的 boot0 文件会自动拷贝到 `device` 目录下对应板级配置中。例如这里使用的 `v861-avaota_f2` 板，会拷贝到 `device/config/chips/v861/configs/avaota_f2/bin`
 
-![image-20260122112156701](images/image-20260122112156701-450696777f7ca545b42b1bfea570a26b.png)
+![SPL 编译产物的拷贝路径](images/image-20260122112156701-450696777f7ca545b42b1bfea570a26b.png)
 
 ### 编译 U-Boot和SPL
 
@@ -191,13 +187,13 @@ SPL 可以用 `mboot0` 来编译，编译前会自动执行 `clean` 清除之前
 
 可以使用 `mkmpp` 命令单独编译 mpp，请注意编译前需要在 `menuconfig` 中配置需要编译的软件包
 
-![image-20260122112244105](images/image-20260122112244105-36af91535da4c4202f797185c25943ff.png)
+![MPP 编译日志中的 OpenWrt 输出路径](images/image-20260122112244105-36af91535da4c4202f797185c25943ff.png)
 
 ### 清除 MPP 编译
 
 使用 `cleanmpp` 命令清除 MPP 编译产物
 
-![image-20260122112303468](images/image-20260122112303468-e347a5b18415f060c976c87055d63df3.png)
+![清理 MPP 的编译日志](images/image-20260122112303468-e347a5b18415f060c976c87055d63df3.png)
 
 ### 单独编译某一软件包
 
@@ -214,7 +210,7 @@ make openwrt_rootfs package/mtd-utils/clean
 -   `mtd-utils` 是定义软件包的 Makefile 所在目录的目录名，编译其他软件包时，替换该字段即可
 -   `compile` 换成 `clean` 是清理软件包编译文件
 
-![image-20260122112326228](images/image-20260122112326228-40b0f335f7eabbf01271ced9c33eae2e.png)
+![按包名编译 mtd-utils 的输出](images/image-20260122112326228-40b0f335f7eabbf01271ced9c33eae2e.png)
 
 **以路径方式编译**
 
@@ -229,7 +225,7 @@ make openwrt_rootfs package/utils/mtd-utils/compile
 make openwrt_rootfs package/utils/mtd-utils/clean
 ```
 
-![image-20260122112423525](images/image-20260122112423525-602a4460d248232739ecf7acaed9296b.png)
+![按包路径编译 mtd-utils 的输出](images/image-20260122112423525-602a4460d248232739ecf7acaed9296b.png)
 
 SDK为了区分openwrt原生代码与新增代码，软件包的 `Makefile` 放在 `openwrt/package/` 目录下，但编译时需嵌入到 `openwrt` 原生代码的标准路径，SDK 使用了软链接方式，将其软链接到 `openwrt/openwrt/package/subpackage`。这里以 `eyesee-mpp-middleware`包为例：
 
@@ -245,7 +241,7 @@ make openwrt_rootfs package/subpackage/allwinner/eyesee-mpp/middleware/compile
 make openwrt_rootfs package/subpackage/allwinner/eyesee-mpp/middleware/clean
 ```
 
-![image-20260122112446060](images/image-20260122112446060-15241418c4137fbfdddf14a4cea7c34d.png)
+![通过 subpackage 路径编译 middleware 的输出](images/image-20260122112446060-15241418c4137fbfdddf14a4cea7c34d.png)
 
 **以快捷指令方式编译**
 
@@ -255,7 +251,7 @@ SDK 提供一个快捷指令：`mmo` 只需要在 `mmo` 指令后面跟上需要
 mmo mtd-utils
 ```
 
-![image-20260122112510595](images/image-20260122112510595-b7e89da79a94184fc72d941f7fc8d1ca.png)
+![使用 mmo 编译 mtd-utils 的输出](images/image-20260122112510595-b7e89da79a94184fc72d941f7fc8d1ca.png)
 
 如果需要清理上一次编译产物，重新编译，则使用 `mmo -B` 命令
 
@@ -263,7 +259,7 @@ mmo mtd-utils
 mmo mtd-utils -B
 ```
 
-![image-20260122112527730](images/image-20260122112527730-db4ef6e9c45ff821cb94bc46d47a6cf0.png)
+![使用 mmo -B 重新编译 mtd-utils 的输出](images/image-20260122112527730-db4ef6e9c45ff821cb94bc46d47a6cf0.png)
 
 **前往文件夹下编译**
 
@@ -277,7 +273,7 @@ mm # 编译软件包、
 mm -B # 先 clean 后重新编译软件包
 ```
 
-![image-20260122112549876](images/image-20260122112549876-e0d143a3ce204c4f00b2a9dd849779c4.png)
+![在软件包目录中使用 mm 编译的输出](images/image-20260122112549876-e0d143a3ce204c4f00b2a9dd849779c4.png)
 
 ## 编译 XR806 Wi-Fi MCU 固件
 

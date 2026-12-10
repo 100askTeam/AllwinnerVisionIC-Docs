@@ -1,20 +1,25 @@
 ---
 sidebar_position: 9
 ---
-# 9.数据层-数据采集
 
-### 1.1 视频数据采集-V4L2
+import 'katex/dist/katex.min.css';
 
-#### 1.1.1 数据采集流程
+# 9. 摄像头采集与图像预处理
+
+先在 Linux 中拿到一帧颜色、宽高都正常的图像，再把它送给模型。本章前半部分使用 V4L2 查询和采集视频，后半部分用 OpenCV 读取、保存和变换图像。两部分可以用同一张测试图核对结果。
+
+## 9.1 用 V4L2 采集视频 {#11-视频数据采集-v4l2}
+
+### 9.1.1 数据采集流程 {#111-数据采集流程}
 
 可以参考这些文件：
 
 * mjpg-streamer\mjpg-streamer-experimental\plugins\input_control\input_uvc.c
 * video2lcd\video\v4l2.c
 
-Video for Linux two(Video4Linux2)简称V4L2，是V4L的改进版。V4L2支持三种方式来采集图像：内存映射方式(mmap)、直接读取方式(read)和用户指针。内存映射的方式采集速度较快，一般用于连续视频数据的采集，实际工作中的应用概率更高；直接读取的方式相对速度慢一些，所以常用于静态图片数据的采集；用户指针使用较少，如有兴趣可自行研究。
+V4L2（Video4Linux2）是 Linux 用户空间访问视频设备的接口。本节以单平面采集设备和内存映射（MMAP）为例。可用的像素格式、缓冲区类型和 I/O 方式由驱动决定。[Linux 内核 V4L2 流式采集文档](https://docs.kernel.org/userspace-api/media/v4l/mmap.html)
 
-#### 1.1.2 buffer的管理
+### 9.1.2 缓冲区归谁使用？ {#112-buffer的管理}
 
 使用摄像头时，核心是"获得数据"。所以先讲如何获取数据，即如何得到buffer。
 
@@ -35,14 +40,14 @@ APP也会周而复始地做如下事情：
 
 链表操作示意图如下：
 
-![image-20230617171816630](http://photos.100ask.net/eLinuxAI-TrainingDocs/05_buffers-1700192997818-3.png)
+![image-20230617171816630](https://photos.100ask.net/eLinuxAI-TrainingDocs/05_buffers-1700192997818-3.png)
 
-#### 1.1.2 完整的使用流程
+### 9.1.3 流式采集的调用顺序 {#112-完整的使用流程}
 
 参考mjpg-streamer和video2lcd，总结了摄像头的使用流程，如下：
 
 * open：打开设备节点/dev/videoX
-* ioctl VIDIOC_QUERYCAP：Query Capbility，查询能力，比如
+* ioctl VIDIOC_QUERYCAP：Query Capability，查询能力，比如
   * 确认它是否是"捕获设备"，因为有些节点是输出设备
   * 确认它是否支持mmap操作，还是仅支持read/write操作
 * ioctl VIDIOC_ENUM_FMT：枚举它支持的格式
@@ -58,14 +63,14 @@ APP也会周而复始地做如下事情：
   * poll/select
   * ioctl VIDIOC_DQBUF：从"完成链表"中取出buffer
   * 处理：前面使用mmap映射了每个buffer的地址，处理时就可以直接使用地址来访问buffer
-  * ioclt VIDIOC_QBUF：把buffer放入"空闲链表"
+  * ioctl VIDIOC_QBUF：把buffer放入"空闲链表"
 * ioctl VIDIOC_STREAMOFF：停止摄像头
 
 
 
 
 
-### 1.2 控制流程
+## 9.2 控制流程 {#12-控制流程}
 
 使用摄像头时，我们可以调整很多参数，比如：
 
@@ -78,20 +83,18 @@ APP也会周而复始地做如下事情：
   * 调节对比度
   * 调节色度
 
-#### 1.2.1 APP接口
+### 9.2.1 应用程序接口 {#121-app接口}
 
 就APP而言，对于这些参数有3套接口：查询或枚举(Query/Enum)、获得(Get)、设置(Set)。
 
-##### 1.2.1.1 数据格式
+<span id="1211-数据格式-1"></span>
 
-以设置数据格式为例，可以先枚举：
-
-##### 1.2.1.1 数据格式
+#### 9.2.1.1 数据格式 {#1211-数据格式}
 
 以设置数据格式为例，可以先枚举：
 
 ```c
-struct v4l2_fmtdesc fmtdesc;
+struct v4l2_fmtdesc fmtdesc = {0};
 fmtdesc.index = 0;  // 比如从0开始
 fmtdesc.type  = V4L2_BUF_TYPE_VIDEO_CAPTURE;  // 指定type为"捕获"
 ioctl(vd->fd, VIDIOC_ENUM_FMT, &fmtdesc);
@@ -136,7 +139,7 @@ struct v4l2_format {
 /*
  *	V I D E O   I M A G E   F O R M A T
  */
-struct v4l2_pix_format {v4l2_format
+struct v4l2_pix_format {
 	__u32         		width;
 	__u32			height;
 	__u32			pixelformat;
@@ -168,7 +171,7 @@ int ret = ioctl(vd->fd, VIDIOC_S_FMT, &fmt);
 
 
 
-##### 1.2.1.2 选择输入源
+#### 9.2.1.2 选择输入源 {#1212-选择输入源}
 
 可以获得当期输入源、设置当前输入源：
 
@@ -180,7 +183,7 @@ int value = 0;  // 0表示第1个input源
 ioctl(h->fd,VIDIOC_S_INPUT,&value)
 ```
 
-##### 1.2.1.3 其他参数
+#### 9.2.1.3 其他参数 {#1213-其他参数}
 
 如果每一参数都提供一系列的ioctl cmd，那使用起来很不方便。
 
@@ -241,32 +244,32 @@ ioctl(h->fd, VIDIOC_S_CTRL, &c);
 
 
 
-#### 1.2.2 理解接口
+### 9.2.2 理解接口 {#122-理解接口}
 
-##### 1.2.2.1 概念
+#### 9.2.2.1 概念 {#1221-概念}
 
 以USB摄像头为例，它的内部结构如下：
 
-![image-20230725082453370](http://photos.100ask.net/eLinuxAI-TrainingDocs/07_uvc_topology.png)
+![image-20230725082453370](https://photos.100ask.net/eLinuxAI-TrainingDocs/07_uvc_topology.png)
 
 一个USB摄像头必定有一个VideoControl接口，用于控制。有0个或多个VideoStreaming接口，用于传输视频。
 
 在VideoControl内部，有多个Unit或Terminal，上一个Unit或Terminal的数据，流向下一个Unit或Terminal，多个Unit或Terminal组成一个完整的UVC功能设备。
 
 * 只有一个输出引脚
-  ![image-20230725083717206](http://photos.100ask.net/eLinuxAI-TrainingDocs/11_unit_example.png)
+  ![image-20230725083717206](https://photos.100ask.net/eLinuxAI-TrainingDocs/11_unit_example.png)
 
 * 可以Fan-out，不能Fan-in
-  ![image-20230725084117149](http://photos.100ask.net/eLinuxAI-TrainingDocs/12_fanout_fanin.png)
+  ![image-20230725084117149](https://photos.100ask.net/eLinuxAI-TrainingDocs/12_fanout_fanin.png)
 
 * Terminal：位于边界，用于联通外界。有：IT(Input Terminal)、OT(Output Terminal)、CT(Camera Terminal)。模型如下，有一个输出引脚：
 
-  ![image-20230725082942680](http://photos.100ask.net/eLinuxAI-TrainingDocs/08_itot.png)
+  ![image-20230725082942680](https://photos.100ask.net/eLinuxAI-TrainingDocs/08_itot.png)
 
 * Unit：位于VideoControl内部，用来进行各种控制
 
   * SU：Selector Unit(选择单元)，从多路输入中选择一路，比如设备支持多种输入源，可以通过SU进行选择切换。模型如下
-    ![image-20230725083123895](http://photos.100ask.net/eLinuxAI-TrainingDocs/09_su.png)
+    ![image-20230725083123895](https://photos.100ask.net/eLinuxAI-TrainingDocs/09_su.png)
   * PU：Porocessing Unit(处理单元)，用于调整亮度、对比度、色度等，有如下控制功能：
     * User Controls
       * Brightness 背光
@@ -286,18 +289,18 @@ ioctl(h->fd, VIDIOC_S_CTRL, &c);
       * Analog Video Standard 模拟视频标准
       * Analog Video Lock Status 模拟视频锁状态
     * 模型如下
-      ![image-20230725083301071](http://photos.100ask.net/eLinuxAI-TrainingDocs/10_pu.png)
+      ![image-20230725083301071](https://photos.100ask.net/eLinuxAI-TrainingDocs/10_pu.png)
   * EU：Encoding Unit(编码单元)，对采集所得的数据进行个性化处理的功能。编码单元控制编码器的属性，该编码器对通过它流式传输的视频进行编码。它具有如下功能：
-    ![image-20230725084636672](http://photos.100ask.net/eLinuxAI-TrainingDocs/13_eu_functions.png)
+    ![image-20230725084636672](https://photos.100ask.net/eLinuxAI-TrainingDocs/13_eu_functions.png)
   * 模型如下
-    ![image-20230725084743426](http://photos.100ask.net/eLinuxAI-TrainingDocs/14_eu.png)
+    ![image-20230725084743426](https://photos.100ask.net/eLinuxAI-TrainingDocs/14_eu.png)
 
 * XU：Extension Unit(扩展单元)，厂家可以在XU上提供自定义的操作，模型如下：
-  ![image-20230725084952604](http://photos.100ask.net/eLinuxAI-TrainingDocs/15_xu.png)
+  ![image-20230725084952604](https://photos.100ask.net/eLinuxAI-TrainingDocs/15_xu.png)
 
 
 
-##### 1.2.2.2 操作方法
+#### 9.2.2.2 操作方法 {#1222-操作方法}
 
 我们使用ioctl操作设备节点"/dev/video0"时，不同的ioctl操作的可能是VideoControl接口，或者VideoStreaming接口。
 
@@ -332,24 +335,24 @@ struct v4l2_control {
 但是有了上述知识后，我们才能看懂mjpg-streamer的如下代码：
 
 * XU：使用比较老的UVC驱动时，需要APP传入厂家的XU信息；新驱动里可以解析出XU信息，无需APP传入
-  ![image-20230725091551391](http://photos.100ask.net/eLinuxAI-TrainingDocs/16_logitech_xu.png)
+  ![image-20230725091551391](https://photos.100ask.net/eLinuxAI-TrainingDocs/16_logitech_xu.png)
 
 * mapping：无论新老UVC驱动，都需要提供更细化的mapping信息
 
-  ![image-20230725092210341](http://photos.100ask.net/eLinuxAI-TrainingDocs/17_logitech_mapping.png)
+  ![image-20230725092210341](https://photos.100ask.net/eLinuxAI-TrainingDocs/17_logitech_mapping.png)
 
 * 代码
 
 * 如下
-  ![image-20230725092349892](http://photos.100ask.net/eLinuxAI-TrainingDocs/18_add_control_mapping.png)
+  ![image-20230725092349892](https://photos.100ask.net/eLinuxAI-TrainingDocs/18_add_control_mapping.png)
 
 
 
-### 1.3 编写APP
+## 9.3 编写采集程序 {#13-编写app}
 
 参考：mjpg-streamer，https://github.com/jacksonliam/mjpg-streamer
 
-#### 1.3.1 列出帧细节
+### 9.3.1 列出帧细节 {#131-列出帧细节}
 
 调用ioctl VIDIOC_ENUM_FMT可以枚举摄像头支持的格式，但是无法获得更多细节（比如支持哪些分辨率），
 
@@ -373,19 +376,19 @@ struct v4l2_control {
 #include <linux/types.h>          /* for videodev2.h */
 #include <linux/videodev2.h>
 
-/* ./video_test </dev/video0> */
+/* ./video_test /dev/video0 */
 
 int main(int argc, char **argv)
 {
     int fd;
-    struct v4l2_fmtdesc fmtdesc;
+    struct v4l2_fmtdesc fmtdesc = {0};
     struct v4l2_frmsizeenum fsenum;
     int fmt_index = 0;
     int frame_index = 0;
 
     if (argc != 2)
     {
-        printf("Usage: %s </dev/videoX>, print format detail for video device\n", argv[0]);
+        printf("Usage: %s /dev/videoX, print format detail for video device\n", argv[0]);
         return -1;
     }
 
@@ -415,7 +418,14 @@ int main(int argc, char **argv)
 
             if (ioctl(fd, VIDIOC_ENUM_FRAMESIZES, &fsenum) == 0)
             {
-                printf("format %s,%d, framesize %d: %d x %d\n", fmtdesc.description, fmtdesc.pixelformat, frame_index, fsenum.discrete.width, fsenum.discrete.height);
+                if (fsenum.type == V4L2_FRMSIZE_TYPE_DISCRETE) {
+                    printf("%s: %u x %u\n", fmtdesc.description,
+                           fsenum.discrete.width, fsenum.discrete.height);
+                } else {
+                    printf("%s: %u x %u to %u x %u\n", fmtdesc.description,
+                           fsenum.stepwise.min_width, fsenum.stepwise.min_height,
+                           fsenum.stepwise.max_width, fsenum.stepwise.max_height);
+                }
             }
             else
             {
@@ -428,16 +438,17 @@ int main(int argc, char **argv)
         fmt_index++;
     }
 
+    close(fd);
     return 0;
 }
 ```
 
-#### 1.3.2 获取数据
+### 9.3.2 获取数据 {#132-获取数据}
 
-根据《1.2 完整的使用流程》来编写程序，步骤如下：
+按上文的流式采集顺序实现。获得缓冲区后在重新入队前读取本帧，确认 `bytesused`，将有效数据保存到文件。
 
 * 打开设备
-* ioctl VIDIOC_QUERYCAP：Query Capbility，查询能力
+* ioctl VIDIOC_QUERYCAP：Query Capability，查询能力
 * 枚举格式、设置格式
 * ioctl VIDIOC_REQBUFS：申请buffer
 * ioctl VIDIOC_QUERYBUF和mmap：查询buffer信息、映射
@@ -447,44 +458,46 @@ int main(int argc, char **argv)
   * poll/select
   * ioctl VIDIOC_DQBUF：从"完成链表"中取出buffer
   * 处理：前面使用mmap映射了每个buffer的地址，把这个buffer的数据存为文件
-  * ioclt VIDIOC_QBUF：把buffer放入"空闲链表"
+  * ioctl VIDIOC_QBUF：把buffer放入"空闲链表"
 * ioctl VIDIOC_STREAMOFF：停止摄像头
 
-![image-20230726162003001](http://photos.100ask.net/eLinuxAI-TrainingDocs/19_get_data.png)
+![image-20230726162003001](https://photos.100ask.net/eLinuxAI-TrainingDocs/19_get_data.png)
 
 
 
 
 
-#### 1.3.3 控制亮度
+### 9.3.3 控制亮度 {#133-控制亮度}
 
-![image-20230726170548040](http://photos.100ask.net/eLinuxAI-TrainingDocs/20_brightness.png)
+先查询 `V4L2_CID_BRIGHTNESS` 的可用范围和步长，再设置范围内的值并读回。保持场景和曝光条件一致，比较调整前后的两帧。具体摄像头是否支持这一控制项，以驱动返回结果为准。
 
-## 2. 数据层-数据预处理
+![V4L2 亮度控制示例](https://photos.100ask.net/eLinuxAI-TrainingDocs/20_brightness.png)
 
-​	我们从摄像头采集到图像数据后，需要对图像进行格式的转换或图像的缩放等就需要操作图像，在图像处理领域，OpenCV库提供了很多常用的图像预处理方法，用于准备图像数据以用于计算机视觉和深度学习任务。
+## 9.4 用 OpenCV 做图像预处理 {#2-数据层-数据预处理}
 
-### 1.1 OpenCV计算机视觉库
+我们从摄像头采集到图像数据后，需要对图像进行格式的转换或图像的缩放等就需要操作图像，在图像处理领域，OpenCV库提供了很多常用的图像预处理方法，用于准备图像数据以用于计算机视觉和深度学习任务。
 
-​	OpenCV(开源计算机视觉库)是一个基于Apache2.0许可（开源）的计算机视觉和机器学习软件库。OpenCV旨在为计算机视觉应用提供一个公共基础设施，并加速机器感知在商业产品中的应用。
+### 9.4.1 OpenCV计算机视觉库 {#11-opencv计算机视觉库}
 
-​	OpenCV库拥有超过2500种优化算法，包括一套全面的经典和最先进的计算机视觉和机器学习算法。这些算法可用于检测和识别人脸、识别物体、对视频中的人类动作进行分类、跟踪相机运动、跟踪运动物体、提取物体的3D模型、从立体相机产生3D点云、将图像拼接在一起以产生整个场景的高分辨率图像、从图像数据库中找到相似的图像、从使用闪光灯拍摄的图像中去除红眼、跟随眼球运动、识别风景并建立标记以用增强现实覆盖等。
+OpenCV(开源计算机视觉库)是一个基于Apache2.0许可（开源）的计算机视觉和机器学习软件库。OpenCV旨在为计算机视觉应用提供一个公共基础设施，并加速机器感知在商业产品中的应用。
 
-​	它轻量级而且高效——由一系列 C 函数和少量 [C++](https://baike.baidu.com/item/C%2B%2B/99272?fromModule=lemma_inlink) 类构成，同时提供了Python、[Ruby](https://baike.baidu.com/item/Ruby/11419?fromModule=lemma_inlink)、[MATLAB](https://baike.baidu.com/item/MATLAB/263035?fromModule=lemma_inlink)等语言的接口，实现了[图像处理](https://baike.baidu.com/item/图像处理/294902?fromModule=lemma_inlink)和计算机视觉方面的很多通用算法。它拥有C++、Python、Java和MATLAB接口，支持Windows、Linux、[安卓](https://opencv.org/opencv//android/)和Mac OS。OpenCV主要倾向于实时视觉应用，并在可用时利用MMX和SSE指令。功能齐全的[CUDA](https://opencv.org/opencv//cuda/)和[OpenCL](https://opencv.org/opencv//opencl/)现在正在积极开发接口。有500多种算法和大约10倍多的函数组成或支持这些算法。OpenCV是用C++原生编写的，它有一个模板化的接口，可以与STL容器无缝协作。
+OpenCV库拥有超过2500种优化算法，包括一套全面的经典和最先进的计算机视觉和机器学习算法。这些算法可用于检测和识别人脸、识别物体、对视频中的人类动作进行分类、跟踪相机运动、跟踪运动物体、提取物体的3D模型、从立体相机产生3D点云、将图像拼接在一起以产生整个场景的高分辨率图像、从图像数据库中找到相似的图像、从使用闪光灯拍摄的图像中去除红眼、跟随眼球运动、识别风景并建立标记以用增强现实覆盖等。
 
-​	OpenCV官方网站：[https://opencv.org/](https://opencv.org/)
+OpenCV 提供图像读写、颜色转换、缩放和几何变换等操作。本章分别演示 Python 与 C++ 接口。
 
-​	OpenCV开源代码仓库：[https://github.com/opencv/opencv](https://github.com/opencv/opencv)
+OpenCV官方网站：[https://opencv.org/](https://opencv.org/)
 
-​	OpenCV官方文档站点：[https://docs.opencv.org/](https://docs.opencv.org/)
+OpenCV开源代码仓库：[https://github.com/opencv/opencv](https://github.com/opencv/opencv)
 
-### 1.2 OpenCV入门
+OpenCV官方文档站点：[https://docs.opencv.org/](https://docs.opencv.org/)
 
-#### 1.2.1 OpenCV开发环境搭建
+### 9.4.2 OpenCV入门 {#12-opencv入门}
 
-​	在开始学习OpenCV时都会遇到一个问题，那就是如何搭建OpenCV的C++和Python开发环境，那么我们就给大家准备好了一个Ubuntu虚拟机，可以统一大家的环境，让大家学习可以快速把环境搭建起来。如果您想直接查看OpenCV官方文档安装可访问：[https://opencv.org/get-started/](https://opencv.org/get-started/)
+#### 9.4.2.1 OpenCV开发环境搭建 {#121-opencv开发环境搭建}
 
-​	下面我们展示如何在虚拟机中安装OpenCV的C++版本，打开终端命令行，输入
+在开始学习OpenCV时都会遇到一个问题，那就是如何搭建OpenCV的C++和Python开发环境，那么我们就给大家准备好了一个Ubuntu虚拟机，可以统一大家的环境，让大家学习可以快速把环境搭建起来。如果您想直接查看OpenCV官方文档安装可访问：[https://opencv.org/get-started/](https://opencv.org/get-started/)
+
+下面我们展示如何在虚拟机中安装OpenCV的C++版本，打开终端命令行，输入
 
 ```shell
 sudo apt install libopencv-dev -y
@@ -492,7 +505,7 @@ sudo apt install libopencv-dev -y
 
 等待安装完成即可。
 
-​	如果你是使用我们准备在资料光盘`2_DongshanPI-Vision_配套工具/【VMware】Ubuntu-20.04虚拟机系统镜像-AI应用开发`中的虚拟机镜像已经默认安装好了python版的OpenCV，可直接使用。如果您使用自己的虚拟机可输入
+如果你是使用我们准备在资料光盘`2_DongshanPI-Vision_配套工具/【VMware】Ubuntu-20.04虚拟机系统镜像-AI应用开发`中的虚拟机镜像已经默认安装好了python版的OpenCV，可直接使用。如果您使用自己的虚拟机可输入
 
 ```shell
 pip3 install opencv-python
@@ -500,9 +513,9 @@ pip3 install opencv-python
 
 > 注意：执行后会使用pip安装opencv，需要您提前安装好pip!
 
-#### 1.2.2 第一个OpenCV开发程序
+#### 9.4.2.2 第一个OpenCV开发程序 {#122-第一个opencv开发程序}
 
-​	本章节在Linux中使用一个简单的OpenCV演示程序，通过读取图像数据的过程来讲解OpenCV中常见用的几个函数。
+本章节在Linux中使用一个简单的OpenCV演示程序，通过读取图像数据的过程来讲解OpenCV中常见用的几个函数。
 
 **python 版本：**
 
@@ -514,6 +527,8 @@ import cv2 as cv
 
 #读取当前目录图像，支持 bmp、jpg、png、tiff 等常用格式
 img = cv.imread("test.jpg")
+if img is None:
+    raise FileNotFoundError("当前目录中没有可读取的 test.jpg")
 
 #创建一个hello-opencv窗口用于显示图像
 cv.namedWindow("hello-opencv")
@@ -521,8 +536,8 @@ cv.namedWindow("hello-opencv")
 #在hello-opencv窗口中展示输入图像
 cv.imshow("hello-opencv",img)
 
-#将RGB彩色图像转化为灰度图
-img_gray = cv.cvtColor(img,cv.COLOR_RGB2GRAY)
+#将 imread 读取的 BGR 图像转为灰度图
+img_gray = cv.cvtColor(img,cv.COLOR_BGR2GRAY)
 
 #创建一个Img_gray窗口用于显示图像
 cv.namedWindow("Img_gray")
@@ -549,9 +564,10 @@ cv.destroyAllWindows();
 
 int main()
 {
-    std::string image_path = "/home/ubuntu/work/hello-opencv-c++/test.jpg"; //获得图片路径
+    std::string image_path = "test.jpg"; //获得图片路径
     //读取当前目录图像，支持 bmp、jpg、png、tiff 等常用格式
     cv::Mat img = cv::imread(image_path);
+    if (img.empty()) return 1;
     
     //创建一个hello-opencv窗口用于显示图像
     cv::namedWindow("hello-opencv");
@@ -562,8 +578,8 @@ int main()
     //创建Mat对象，用于存储灰度图像
     cv::Mat img_gray;
     
-    //将RGB彩色图像转化为灰度图
-    cv::cvtColor(img,img_gray,cv::COLOR_RGB2GRAY);
+    //将 imread 读取的 BGR 图像转为灰度图
+    cv::cvtColor(img,img_gray,cv::COLOR_BGR2GRAY);
     
     //创建一个Img_gray窗口用于显示图像
     cv::namedWindow("Img_gray");
@@ -589,8 +605,8 @@ int main()
 
 打开终端界面，输入
 
-```python
-python hello-opencv.py
+```shell
+python3 hello-opencv.py
 ```
 
 **C++程序编译运行：**
@@ -616,7 +632,7 @@ mkdir build
 
 ```
 cd build/
-cmake..
+cmake ..
 ```
 
 生成完成编译规则即可开始编译程序
@@ -628,7 +644,8 @@ make
 编译完成后可以看到build目录下会生成`hello-opencv`可执行文件，如下所示，执行可执行文件。
 
 ```
-./hello-opencv
+cd ..
+./build/hello-opencv
 ```
 
 
@@ -637,13 +654,13 @@ make
 
 上述代码运行完成后会弹出两个窗口显示图像。分别是输入图像的hello-opencv窗口和图像经过灰度化处理的Img_gray窗口，如下所示：
 
-![image-20231212105301905](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231212105301905.png)
+![image-20231212105301905](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231212105301905.png)
 
 如果您想结束两个窗口，可以按下任意键结束这两个窗口。我们可以看到程序运行完成之后，可以在当前目录下看到灰度图像文件`test_gray.jpg`。如下所示：
 
-![image-20231212112828696](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231212112828696.png)
+![image-20231212112828696](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231212112828696.png)
 
-​	下面我们简单介绍每个函数的作用：
+下面我们简单介绍每个函数的作用：
 
 - imread：从图像文件中读取图像数据并返回图像数据，返回的图像数据存储为Mat对象。输入参数为：图像文件路径
 - namedWindow：创建一个窗口，传入窗口的名称。输入参数为：窗口名称
@@ -653,7 +670,7 @@ make
 - waitKey：用于等待用户按键输入的一个函数，给定的时间内等待用户按键触发，如果用户没有按下键，就继续等待。设置waitKey(0)，则表示程序会无限制的等待用户的按键时间。
 - destroyAllWindows：该函数用于删除窗口的，（）里不指定任何参数，则删除所有窗口，删除特定的窗口，往（）输入特定的窗口值。
 
-#### 1.2.3 读取摄像头并保存图像
+#### 9.4.2.3 读取摄像头并保存图像 {#123-读取摄像头并保存图像}
 
 OpenCV提供了操作视频的接口类VideoCapture,VideoCapture类可以从文件或者摄像设备中读取视频。VideoCapture提供了常用的三种构造函数：
 
@@ -675,7 +692,7 @@ VideoCapture::VideoCapture(const string& filename);
 
 VideoCapture类还提供了read方法并且使用了重载运算符>> 获取视频的每一帧。
 
-​	本章节介绍在虚拟机Ubuntu端的Linux系统中，使用OpenCV访问USB摄像头获取图像数据，并实时显示摄像头数据，按下`t`拍照。
+本章节介绍在虚拟机Ubuntu端的Linux系统中，使用OpenCV访问USB摄像头获取图像数据，并实时显示摄像头数据，按下`t`拍照。
 
 ```c++
 #include <opencv2/opencv.hpp>
@@ -703,7 +720,7 @@ int main()
     capture.set(CAP_PROP_FOURCC, VideoWriter::fourcc('M', 'J', 'P', 'G'));//视频的编码格式
 
     namedWindow("capture"); //创建capture窗口
-    string Path = "./take_pictures"; //设置照片保存路径
+    string Path = "./take_pictures"; // 文件名前缀，例如 take_pictures0.jpg
     string Imgname;
 
     int i = 0;
@@ -721,7 +738,6 @@ int main()
             imwrite(Imgname, frame);//将frame图像存在Imgname图像路径中
             cout << Imgname << endl;
         }
-		imshow("capture", frame);
 	}
     capture.release();//释放摄像头资源
     cv::destroyAllWindows();//释放窗口
@@ -731,36 +747,36 @@ int main()
 
 执行程序后，会弹出capture窗口，该窗口就会实时预览USB摄像头数据
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231218193633189.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231218193633189.png)
 
 按下`t`即可对图像进行拍照，拍照后的图像文件会保存在当前路径。
 
-![image-20231218194200942](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231218194200942.png)
+![image-20231218194200942](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231218194200942.png)
 
-#### 1.2.4 Mat数据结构
+#### 9.4.2.4 Mat数据结构 {#124-mat数据结构}
 
-​	本章节重点介绍Mat数据结构，我们上一小节已经通过imread读取了一张图像，并存储在Mat数据类型中。OpenCV对于Mat数据类型介绍：[Mat - 基本图像容器](https://docs.opencv.org/4.8.0/de/d7a/tutorial_table_of_content_core.html)。
+本章节重点介绍Mat数据结构，我们上一小节已经通过imread读取了一张图像，并存储在Mat数据类型中。OpenCV对于Mat数据类型介绍：[Mat - 基本图像容器](https://docs.opencv.org/4.8.0/de/d7a/tutorial_table_of_content_core.html)。
 
-​	我们先来从官方文档中来看，Mat对象的用途：
+我们先来从官方文档中来看，Mat对象的用途：
 
 - 图像容器类（可以存储图像）
 - 通用的矩阵类（可以创建和操作多维矩阵）
 
 那么为什么又可以存储图像又可以存储矩阵呢？我们从官方文档来看。我们通过电子设备从现实世界获得的数字图像，那么我们通过设备记录下来的就是每个点的数值构成的图像。如下所示：
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/MatBasicImageForComputer-1702374941737-5.jpg)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/MatBasicImageForComputer-1702374941737-5.jpg)
 
 也就说相机记录的数据集是像上图所示的数据，也就是像矩阵一样的数据，记录每个像素点中的数据，而Mat保存的图像数据就是保存图像中各个通道的像素值，即Mat将图像数据按行按列的顺序进行存放数据矩阵。如下图所示：
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231212180206015.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231212180206015.png)
 
-​	Mat数据类型的结构分为两部分：信息头和指向像素数据的矩阵指针。
+Mat数据类型的结构分为两部分：信息头和指向像素数据的矩阵指针。
 
 信息头包括数字图像的矩阵尺寸（row、cols）、存储方法、存储地址。
 
 指向存储所有像素值的矩阵的指针。
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231213142235194.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231213142235194.png)
 
 我们就可以发现，如果我们去改变图像中的像素值时，通常改变的数据量是很大的，我们需要对图像像素数据的矩阵中的每一个值进行修改。因此，如果我们需要在程序中传递图像并拷贝时会产生很大的内存开销，因为我们知道我们在进行图像处理的时候需要在很多函数中传递图像，所以需要用到信息头，让每个传递的Mat对象都有自己的信息头，但使用矩阵指针指向同一个地址从而共享一个图像矩阵，这样传递时只会拷贝信息头和矩阵指针，而不是拷贝图像像素指针。
 
@@ -801,11 +817,11 @@ int main()
 
 Rect(10, 10, 100, 100)
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231214164353116.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231214164353116.png)
 
 通过上图我们可以看到黄色矩形为Rect函数创建出来的矩形，前两个参数xy确定矩阵的位置(绿色点)，通过宽高确定矩形绘制的大小。通过在Mat对象调用该函数可以去创建一个感兴趣区域(ROI)，即提取图片某一区域的图像。
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231214170824529.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231214170824529.png)
 
 ```c++
     Mat E = A(Range::all(), Range(1,30)); // using row and column boundaries
@@ -816,11 +832,11 @@ Rect(10, 10, 100, 100)
 
 Range对象可以用来表示矩阵的多个连续的行或者多个连续的列，其中`Range::all(), Range(1,30)`，可以提取图像矩阵中第一列到30列（不包括30列）。提取的结果如下所示：
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231214172332824.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20231214172332824.png)
 
-​	那么一个图像数据矩阵属于那么多的Mat的对象，那么谁来最后负责清理呢？是最后一个使用它的对象，通过引用计数器来实现，无论谁来拷贝Mat对象的信息头，都会增加矩阵的引用次数，反之当一个信息头被释放之后，这个引用计数器就减一，当数值为0时，图像矩阵就会被清理。
+那么一个图像数据矩阵属于那么多的Mat的对象，那么谁来最后负责清理呢？是最后一个使用它的对象，通过引用计数器来实现，无论谁来拷贝Mat对象的信息头，都会增加矩阵的引用次数，反之当一个信息头被释放之后，这个引用计数器就减一，当数值为0时，图像矩阵就会被清理。
 
-​	如果你某些情况需要拷贝图像矩阵本身，而不是信息头和矩阵指针的时候，也就是想使用一个信息图像矩阵存储拷贝过来的图像矩阵，此时就可以使用函数`clone()`和`copyTo()`。
+如果你某些情况需要拷贝图像矩阵本身，而不是信息头和矩阵指针的时候，也就是想使用一个信息图像矩阵存储拷贝过来的图像矩阵，此时就可以使用函数`clone()`和`copyTo()`。
 
 ```c++
     Mat F = A.clone();
@@ -846,15 +862,15 @@ Range对象可以用来表示矩阵的多个连续的行或者多个连续的列
 - 赋值运算符和拷贝构造函数（ *ctor* ）只拷贝信息头。
 - 使用函数 [clone()](http://opencv.itseez.com/modules/core/doc/basic_structures.html#mat-clone) 或者 [copyTo()](http://opencv.itseez.com/modules/core/doc/basic_structures.html#mat-copyto) 来拷贝一副图像的矩阵。
 
-#### 1.2.5 Mat图像通道和位深
+#### 9.4.2.5 Mat图像通道和位深 {#125-mat图像通道和位深}
 
-​	上一小节我们讨论了Mat对象可以作为通用矩阵类和图像容器，那么使用Mat对象去存储图像时，容器中的元素存储的是像素值，在OpenCV中有专门的数据格式来描述这些像素值参数，例如通道数、整型、字符类型等。例如：
+上一小节我们讨论了Mat对象可以作为通用矩阵类和图像容器，那么使用Mat对象去存储图像时，容器中的元素存储的是像素值，在OpenCV中有专门的数据格式来描述这些像素值参数，例如通道数、整型、字符类型等。例如：
 
 ```c++
 Mat Img(640, 640, CV_8UC3);
 ```
 
-​	上述代码，我们创建了一个Mat对象作为图像容器，存储的是图像高（行row）640，图像宽（列col）640，存储的数据类型是CV_8UC3。
+上述代码，我们创建了一个Mat对象作为图像容器，存储的是图像高（行row）640，图像宽（列col）640，存储的数据类型是CV_8UC3。
 
 这里的数据类型CV_8UC3的数据格式为：基本数据类型+通道数。
 
@@ -868,7 +884,7 @@ C3：通道数
 
 位深表示每个值由多少位来存储，是一个精度问题，一般图片是8bit（位）的，则深度是8。
 
- **比特数(bit_depth)：** 图像中像素点在内存空间所占的内存大小。参数有8bits、16bites、32bites、64bites。
+**位深**表示每个通道使用的位数。对多通道图像，要把每通道的字节数乘以通道数，才得到一个像素所占的字节数。
 
 | 数据类型 | 说明                    |
 | -------- | ----------------------- |
@@ -883,25 +899,25 @@ C3：通道数
 | 1    | 灰度图像（单通道图像）           |
 | 2    | 双通道图像                       |
 | 3    | RGB图像（3通道图像）             |
-| 4    | 带Alph通道的RGB图像（4通道图像） |
+| 4    | 带 Alpha 通道的RGB图像（4通道图像） |
 
-这里的CV_8UC3就表示：每个像素8bit（位）的unsigned int （无符号整型）数据存储RGB(3通道)的像素值。
+`CV_8UC3` 的每个通道占 8 位，一个三通道像素共占 3 字节。通道的含义由图像来源决定，类型本身只记录位深和通道数。
 
 下面我们来看看常见的数据格式：
 
 | 数据格式 | 说明                                                         |
 | -------- | ------------------------------------------------------------ |
-| CV_8UC1  | 每个像素8bit（位）的unsigned int （无符号整型）数据存储单通道的像素值。 |
-| CV_8UC2  | 每个像素8bit（位）的unsigned int （无符号整型）数据存储双通道的像素值。 |
-| CV_8UC3  | 每个像素8bit（位）的unsigned int （无符号整型）数据存储三通道的像素值。 |
+| CV_8UC1  | 1 个 8 位无符号通道，每像素 1 字节。 |
+| CV_8UC2  | 2 个 8 位无符号通道，每像素 2 字节。 |
+| CV_8UC3  | 3 个 8 位无符号通道，每像素 3 字节。 |
 
-#### 1.2.6 图像通道操作
+#### 9.4.2.6 图像通道操作 {#126-图像通道操作}
 
-​	我们端设备上获取图像通常都是3通道的RGB图像，但对于OpenCV默认使用BGR而非RGB格式来表示图像的颜色通道。这是因为在OpenCV的早期开发阶段，BGR格式在相机制造厂商和软件提供商之间比较受欢迎。
+彩色图片经 `imread` 默认读成 BGR。摄像头也可能输出 YUYV、NV12 或压缩帧。先查采集格式，再根据模型要求转为 BGR、RGB 或灰度。
 
-​	对于多通道的图像我们在图像处理操作中可能会将图像分段存储，这需要涉及到通道的分离和合并。例如我们需要将图像拆分不同的通道，并对每个通道进行填充以达到模型输入对应尺寸。那么下面我们来介绍通道处理中的通道合并和通道分离。
+对于多通道的图像我们在图像处理操作中可能会将图像分段存储，这需要涉及到通道的分离和合并。例如我们需要将图像拆分不同的通道，并对每个通道进行填充以达到模型输入对应尺寸。那么下面我们来介绍通道处理中的通道合并和通道分离。
 
-​	**通道分离函数-split函数**
+**通道分离函数-split函数**
 
 ```c++
 void cv::split(InputArray m, OutputArrayOfArrays mv);
@@ -915,24 +931,26 @@ void cv::split(InputArray m, OutputArrayOfArrays mv);
 示例程序：
 
 ```c++
-cv::split(Mat Img,Vecotr<Mat> Ori);
+std::vector<cv::Mat> channels;
+cv::split(img, channels);
 ```
 
-​	**通道合并函数-merge**
+**通道合并函数-merge**
 
 ```c++
-void cv::merge(const vector& mv, OutputArray dst );
+void cv::merge(InputArrayOfArrays mv, OutputArray dst);
 ```
 
-​	参数说明：
+参数说明：
 
-- const vector& mv：图像矩阵向量Vector容器。
+- InputArrayOfArrays mv：图像矩阵向量Vector容器。
 - OutputArray dst：输出图像Mat对象。
 
 示例程序：
 
 ```c++
-cv::merge(Vecotr<Mat> Ori, Mat dstImg );
+cv::Mat merged;
+cv::merge(channels, merged);
 ```
 
 
@@ -947,11 +965,10 @@ using namespace std;
 int main()
 {
     Mat img = imread("test.jpg");
-    Mat res;
-    resize(img, res, Size(640, 480));
+    if (img.empty()) return 1;
 
     vector<Mat> ori_img;
-    split(res,ori_img);
+    split(img, ori_img);
 
     cout<<"OpenCV Version:"<<CV_VERSION<<endl;
     //读取视频或摄像头
@@ -988,8 +1005,9 @@ int main()
         //imshow("green channel",ori_cam[1]);
         //imshow("red channel",ori_cam[2]);
         
-        ori_cam.erase(ori_cam.begin() + 1);
-        ori_cam.insert(ori_cam.begin() + 1,ori_img[1]);
+        Mat green;
+        resize(ori_img[1], green, frame.size());
+        ori_cam[1] = green;
 
         Mat dstFrame;
         merge(ori_cam,dstFrame);
@@ -1010,16 +1028,16 @@ int main()
 
 本程序先将本地图片分为三个颜色通道，并存入Vector容器。然后读取摄像头数据，也分为三个通道，再用本地图片的G通道替换摄像头数据的G通道，最后显示出来。程序的具体流程如下所示：
 
-- 读取本地图像并修改分辨率
+- 读取本地图像，确认文件已成功打开
 - 使用split函数拆分原图像的通道数据存放到Vector容器
 - 读取视频或摄像头并设置摄像头参数
 - 读取摄像头数据并将图像数据拆分通道数据存放在Vector容器
-- 删除视频通道数据Vector容器中的G通道数据并将本地图像中的G通道数据填入Vector容器中
+- 将本地图像的绿色通道缩放至当前帧的宽高后，替换摄像头帧的绿色通道
 - 使用merge函数函数融合Vector容器中的数据并显示出来。
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20240118193521005.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20240118193521005.png)
 
-#### 1.2.7 图像处理常用函数-几何变换
+#### 9.4.2.7 图像处理常用函数-几何变换 {#127-图像处理常用函数-几何变换}
 
 OpenCV 几何变换是指对图像进行一些基本的空间变换，如缩放、平移、旋转、仿射和透视等。这些变换可以用矩阵运算来表示，OpenCV 提供了一些函数来方便地实现这些变换。例如：
 
@@ -1085,7 +1103,7 @@ int main()
 
 程序运行后分别会展示原始图像/缩放图像/旋转图像/平移图像/翻转图像。如下图所示：
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20240118193854748.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20240118193854748.png)
 
 下面我们分别来看程序中的缩放/旋转/平移/翻转是如何实现的。通过程序来看图像的缩放是通过resize函数实现的，它是OpenCV中的一个函数，用于对图像进行缩放或调整大小。它可以根据给定的宽度和高度，或者根据给定的缩放因子，来改变图像的尺寸。它还可以根据不同的插值方法，来保证图像的质量和效果。cv::resize的函数原型如下：
 
@@ -1109,17 +1127,17 @@ void cv::resize(InputArray src, OutputArray dst, Size dsize, double fx = 0, doub
 
 我们经过了一个resize函数可以将原图缩小成300×300像素大小的图像，resize函数不仅可以缩小图像，也可以放大图像，只要指定合适的dsize参数或者fx和fy参数。resize函数可以根据不同的插值方法，来保证图像的质量和效果，例如，如果你想放大图像，你可以使用INTER_CUBIC或者INTER_LANCZOS4来得到更好的结果。resize函数可以处理任意类型和通道数的图像，例如，你可以对彩色图像、灰度图像、二值图像等进行缩放或调整大小。
 
-​	对于旋转和平移都可以通过仿射变换来实现，那么 我们先来看什么是仿射变换？仿射变换是指在几何中，对一个向量空间进行一次线性变换并接上一个平移，变换为另一个向量空间。简单来说，就是“线性变换”+“平移”。仿射变换保持了直线的平行性和比例，但不一定保持角度和距离。
+对于旋转和平移都可以通过仿射变换来实现，那么 我们先来看什么是仿射变换？仿射变换是指在几何中，对一个向量空间进行一次线性变换并接上一个平移，变换为另一个向量空间。简单来说，就是“线性变换”+“平移”。仿射变换保持了直线的平行性和比例，但不一定保持角度和距离。
 
 仿射变换可以用矩阵和向量来表示，例如：
 $$
-vec {y}=Avec {x}+vec {b}
+\mathbf{y}=A\mathbf{x}+\mathbf{b}
 $$
-其中，A是一个线性变换矩阵，vecb是一个平移向量，vecx和vecy是变换前后的向量。
+其中，A是一个线性变换矩阵，向量 $\mathbf{b}$ 给出平移量，$\mathbf{x}$ 和 $\mathbf{y}$ 分别表示变换前后的坐标。
 
 总的来说就是使用原来的图像矩阵乘一个矩阵，从而实现图像的旋转和缩放。具体可以参考OpenCV官方文档：[仿射变换 — OpenCV 2.3.2 documentation](https://www.opencv.org.cn/opencvdoc/2.3.2/html/doc/tutorials/imgproc/imgtrans/warp_affine/warp_affine.html)
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20240118152845662.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20240118152845662.png)
 
 
 
@@ -1153,11 +1171,11 @@ void cv::warpAffine(InputArray src, OutputArray dst, InputArray M, Size dsize, i
 - borderMode：边界处理方式，常用的有cv::BORDER_CONSTANT（用常数填充）和cv::BORDER_REPLICATE（用边界像素复制）
 - borderValue：当borderMode为cv::BORDER_CONSTANT时，用于填充的常数值，默认为0
 
-​	对于图像旋转，我们用getRotationMatrix2D函数，以图像中心点（由Point2f创建）为旋转中心，创建一个逆时针旋转45度，缩放比例为0.7的仿射矩阵。然后，我们用warpAffine函数，把这个矩阵和输入图像一起传入，得到变换后的输出图像。
+对于图像旋转，我们用getRotationMatrix2D函数，以图像中心点（由Point2f创建）为旋转中心，创建一个逆时针旋转45度，缩放比例为0.7的仿射矩阵。然后，我们用warpAffine函数，把这个矩阵和输入图像一起传入，得到变换后的输出图像。
 
-​	对于图像平移，我们通过改变变换矩阵的x轴和y轴分量，实现了图像的平移，而不改变其旋转和缩放。图像的平移是通过调整变换矩阵在x轴和y轴上的偏移来完成的，不涉及旋转和缩放的变化。为了平移图像，我们只需修改变换矩阵的x轴和y轴偏移，不用改变其旋转和缩放。
+对于图像平移，我们通过改变变换矩阵的x轴和y轴分量，实现了图像的平移，而不改变其旋转和缩放。图像的平移是通过调整变换矩阵在x轴和y轴上的偏移来完成的，不涉及旋转和缩放的变化。为了平移图像，我们只需修改变换矩阵的x轴和y轴偏移，不用改变其旋转和缩放。
 
-![image=](http://photos.100ask.net/eLinuxAI-TrainingDocs/image-20240118162002185.png)
+![image=](https://photos.100ask.net/eLinuxAI-TrainingDocs/image-20240118162002185.png)
 
 
 
@@ -1182,3 +1200,5 @@ cv::flip(src, dst, flipCode)
 
 
 本节主要介绍OpenCV的几何变换方法，让大家感受opencv的开发流程，学习图像变换的基础操作。opencv提供了多种几何变换方法，包括图像的翻转、平移、旋转、仿射和透视变换。图像的几何变换就是将一组图像数据经过某种数学运算，映射成另外一组图像数据的操作，其关键是确定空间映射关系，一般用变换矩阵来表示。opencv提供了cv2.warpAffine和cv2.warpPerspective两个函数来实现几何变换，前者用于仿射变换，后者用于透视变换，它们都需要指定变换矩阵、输出图像大小和插值方法。插值方法是指在图像缩放或旋转时，如何填充或删去一些像素值，opencv提供了多种插值方法，如最近邻插值、双线性插值、双三次插值、区域插值等，它们对图像的质量和速度有不同的影响。
+
+**送入模型前的检查。** 保存一帧原图和一张预处理后的图，记录宽高、通道顺序、数据类型和取值范围。若用等比例缩放并补边，同时保存缩放比例和左右、上下补边量，第 11 章将用到它们。

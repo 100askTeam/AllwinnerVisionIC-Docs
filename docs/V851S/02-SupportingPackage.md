@@ -18,8 +18,10 @@ sidebar_position: 2
 - 原理图资源:
 
     https://gitee.com/GloomyGhost/Yuzukilizard/tree/master/Hardware/Schematic
-    
-- 开发板尺寸图：
+
+### 系统固件
+
+- 开发板系统固件：[https://dl.100ask.net/Hardware/MPU/V851s-Lizard/images/v851s_linux_lizard_uart0-allfunction-ok.img](https://dl.100ask.net/Hardware/MPU/V851s-Lizard/images/v851s_linux_lizard_uart0-allfunction-ok.img)
 
 ### 开发板配套SDK源码
 

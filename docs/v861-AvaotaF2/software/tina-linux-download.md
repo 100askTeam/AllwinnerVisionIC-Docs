@@ -4,6 +4,14 @@ sidebar_position: 10
 
 # SDK 获取下载
 
+:::tip 配套 SDK 获取方式
+
+请先购买 Avaota F2 配套 SDK，再从**群文件**中下载 SDK 源码包。将源码包解压到 Ubuntu 后，即可按[《SDK 固件编译》](./tina-linux-build.md#sdk-整体编译)开始编译。
+
+:::
+
+以下 Repo 操作适用于已有源码仓库访问权限的用户。
+
 ## SDK 拉取工具安装
 
 SDK 使用 Repo 工具管理，拉取 SDK 需要配置安装 Repo 工具。
